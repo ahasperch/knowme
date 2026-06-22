@@ -96,7 +96,19 @@ def cmd_distill(args):
     if not files:
         print("No corpus yet. Run:  knowme extract")
         return
-    blob = "\n\n".join(Path(f).read_text(encoding="utf-8") for f in files)[: args.maxchars]
+    # pull just the message lines across ALL sessions, then evenly sample to fit
+    # the budget — a representative spread beats the first N chars (one project).
+    msgs = []
+    for f in files:
+        msgs += [ln for ln in Path(f).read_text(encoding="utf-8").splitlines() if ln.startswith("**[")]
+    full = "\n".join(msgs)
+    if len(full) > args.maxchars:
+        stride = len(full) // args.maxchars + 1
+        kept = msgs[::stride]
+        print(f"  (sampling 1/{stride} → {len(kept)}/{len(msgs)} messages to fit {args.maxchars} chars)")
+        blob = "\n".join(kept)[: args.maxchars]
+    else:
+        blob = full
     lenses = list(LENSES) if args.lens == "all" else [args.lens]
     key = os.environ.get("ANTHROPIC_API_KEY")
     HOME.mkdir(parents=True, exist_ok=True)
